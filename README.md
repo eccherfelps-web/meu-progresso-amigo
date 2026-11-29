@@ -1,134 +1,33 @@
-// Banco local em IndexedDB (Dexie) — substitui o localStorage como
-// armazenamento permanente, mantendo o formato de dados existente.
-// Cada chave antiga (hlt_*) vira uma linha na tabela kv, com carimbo
-// de atualização e flag "dirty" para a sincronização com a nuvem.
-import Dexie, { type Table } from "dexie";
+# Projeto Garou 2.0
 
-export interface KvRow {
-  key: string;
-  value: unknown;
-  updated_at: string; // ISO
-  dirty: number; // 1 = ainda não subiu para o servidor
-}
-export interface PhotoRow {
-  id: string;
-  date: string; // YYYY-MM-DD
-  angle: "frontal" | "lateral" | "traseira";
-  dataUrl: string; // imagem comprimida
-  created_at: string;
-}
+Aplicativo pessoal de treinos, alimentação, corrida, sono e evolução. React, TypeScript, TanStack Start, IndexedDB e Supabase.
 
-class HltDb extends Dexie {
-  kv!: Table<KvRow, string>;
-  photos!: Table<PhotoRow, string>;
-  constructor() {
-    super("hlt-db");
-    this.version(1).stores({ kv: "key, dirty", photos: "id, date" });
-  }
-}
+## Desenvolvimento
 
-let _db: HltDb | null = null;
-export function getDb(): HltDb | null {
-  if (typeof window === "undefined") return null; // SSR: sem IndexedDB
-  if (!_db) _db = new HltDb();
-  return _db;
-}
+Use Node.js 22.12+ e npm. Dependências reproduzíveis em `package-lock.json`.
 
-// ── migração única: localStorage (app antigo) → IndexedDB ──
-const LEGACY_KEYS = [
-  "hlt_profile",
-  "hlt_exercises",
-  "hlt_workout_sessions",
-  "hlt_weight_logs",
-  "hlt_food_logs",
-  "hlt_hydration_logs",
-  "hlt_assessment",
-  "hlt_body_measures",
-];
-let migration: Promise<void> | null = null;
-export function ensureMigrated(): Promise<void> {
-  const db = getDb();
-  if (!db) return Promise.resolve();
-  if (!migration) {
-    migration = (async () => {
-      const done = await db.kv.get("__migrated");
-      if (done) return;
-      const now = new Date().toISOString();
-      for (const k of LEGACY_KEYS) {
-        try {
-          const raw = window.localStorage.getItem(k);
-          if (raw != null) {
-            await db.kv.put({ key: k, value: JSON.parse(raw), updated_at: now, dirty: 1 });
-          }
-        } catch {
-          /* valor corrompido: ignora */
-        }
-      }
-      await db.kv.put({ key: "__migrated", value: true, updated_at: now, dirty: 0 });
-      // os dados antigos permanecem no localStorage como cópia de segurança
-    })();
-  }
-  return migration;
-}
+```sh
+npm ci
+npm run dev
+npm run typecheck
+npm test
+npm run build
+```
 
-export async function kvGetRow(key: string): Promise<KvRow | undefined> {
-  const db = getDb();
-  if (!db) return undefined;
-  await ensureMigrated();
-  return db.kv.get(key);
-}
-export async function kvWrite(
-  key: string,
-  value: unknown,
-  opts?: { clean?: boolean; updated_at?: string },
-) {
-  const db = getDb();
-  if (!db) return;
-  await ensureMigrated();
-  await db.kv.put({
-    key,
-    value,
-    updated_at: opts?.updated_at ?? new Date().toISOString(),
-    dirty: opts?.clean ? 0 : 1,
-  });
-}
-export async function kvDirtyRows(): Promise<KvRow[]> {
-  const db = getDb();
-  if (!db) return [];
-  await ensureMigrated();
-  return (await db.kv.where("dirty").equals(1).toArray()).filter((r) => !r.key.startsWith("__"));
-}
-export async function kvMarkClean(keys: string[]) {
-  const db = getDb();
-  if (!db) return;
-  await db.transaction("rw", db.kv, async () => {
-    for (const k of keys) {
-      const row = await db.kv.get(k);
-      if (row) await db.kv.put({ ...row, dirty: 0 });
-    }
-  });
-}
-export async function kvAllData(): Promise<Record<string, unknown>> {
-  const db = getDb();
-  if (!db) return {};
-  await ensureMigrated();
-  const rows = await db.kv.toArray();
-  const out: Record<string, unknown> = {};
-  for (const r of rows) if (!r.key.startsWith("__")) out[r.key] = r.value;
-  return out;
-}
-export async function kvReset() {
-  const db = getDb();
-  if (!db) return;
-  await db.kv.clear();
-  await db.photos.clear();
-  for (const k of LEGACY_KEYS) window.localStorage.removeItem(k);
-  // impede que a migração reimporte dados antigos
-  await db.kv.put({
-    key: "__migrated",
-    value: true,
-    updated_at: new Date().toISOString(),
-    dirty: 0,
-  });
-  migration = Promise.resolve();
-}
+O build padrão mantém o destino Cloudflare do projeto. O MCP é exposto em `/mcp`; os endpoints internos antigos `/.mcp/list-tools` e `/.mcp/invoke-tool` foram substituídos pelo protocolo MCP durante a atualização de segurança do SDK.
+
+## Dados e ativação
+
+A versão 2 mantém o banco local `hlt-db`, as chaves existentes e os históricos. Ao primeiro acesso preserva uma cópia local de recuperação. O plano nutricional novo só é ativado quando salvo em Nutrição; perfis sem `nutrition.version = 2` mantêm suas metas legadas.
+
+A nova sincronização usa login, isolamento por usuário e controle de revisão. Antes de publicar a versão 2, siga [o procedimento de migração](docs/ATIVACAO-GAROU-2.0.md). Não existe migração automática de propriedade dos registros antigos.
+
+## Recursos
+
+- Nutrição compartilhada entre interface e MCP, manutenção ajustável, macros, recomposição, refeições e fibras opcionais.
+- Dashboard com recuperação e corrida; página Evolução com registros, histórico, ritmo, planejamento semanal e relatório de sete dias.
+- RIR opcional nas séries, RPE existente, séries diretas e frequência por músculo.
+- Resumo exportável para análise por IA e ferramenta MCP `analyze_progress`; não há chamada automática a um modelo.
+- Backup JSON com fotos, importação validada e snapshot antes da restauração.
+
+[Escopo original](docs/PROJETO-GAROU-2.0.md) · [Validação e limites](docs/ATIVACAO-GAROU-2.0.md)

@@ -16,6 +16,7 @@ const NAV = [
   { to: "/nutricao", label: "Nutrição", icon: Apple },
   { to: "/peso", label: "Peso", icon: Scale },
   { to: "/analytics", label: "Análise", icon: BarChart3 },
+  { to: "/evolucao", label: "Evolução", icon: BarChart3 },
   { to: "/perfil", label: "Perfil", icon: User },
 ] as const;
 
@@ -61,8 +62,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* Desktop sidebar */}
       <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-border bg-card/40 p-4 gap-1">
         <div className="px-2 py-4">
-          <div className="text-xs label-up">Healthy Life</div>
-          <div className="text-xl font-bold tracking-tight">Tracker</div>
+          <div className="text-xs label-up">Projeto Garou</div>
+          <div className="text-xl font-bold tracking-tight">2.0</div>
         </div>
         {NAV.map((n) => {
           const active = n.to === "/" ? path === "/" : path.startsWith(n.to);
@@ -82,7 +83,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           );
         })}
         <div className="mt-auto px-2 text-xs text-muted-foreground flex items-center gap-1.5">
-          <syncLabel.icon className="size-3.5" /> {syncLabel.txt} · v1.21.1 · {profile.name}
+          <syncLabel.icon className="size-3.5" /> {syncLabel.txt} · v2.0 · {profile.name}
         </div>
       </aside>
 
@@ -90,14 +91,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile bottom nav */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border bg-card/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-6">
+        <div className="flex overflow-x-auto">
           {NAV.map((n) => {
             const active = n.to === "/" ? path === "/" : path.startsWith(n.to);
             return (
               <Link
                 key={n.to}
                 to={n.to}
-                className={`flex flex-col items-center justify-center gap-0.5 py-2 min-h-[52px] text-[9px] leading-tight px-0.5 ${
+                className={`flex flex-col items-center justify-center gap-0.5 py-2 min-h-[52px] text-sm leading-tight px-3 min-w-[76px] flex-1 ${
                   active ? "text-primary" : "text-muted-foreground"
                 }`}
               >

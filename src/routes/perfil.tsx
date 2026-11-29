@@ -1,3 +1,5 @@
+import { validateNutrition } from "@/lib/hlt/nutrition";
+import { CloudAccount } from "@/components/hlt/CloudAccount";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Card, PageHeader } from "@/components/hlt/Shell";
@@ -47,7 +49,28 @@ function PerfilPage() {
 
   const save = () => {
     if (!hydrated) return;
-    setProfile(form);
+    const error = validateNutrition(form);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    setProfile((prev) => ({
+      ...prev,
+      ...form,
+      nutrition: prev.nutrition
+        ? {
+            ...prev.nutrition,
+            adjustment_percent:
+              form.goal_type === prev.goal_type
+                ? prev.nutrition.adjustment_percent
+                : form.goal_type === "cut"
+                  ? -5
+                  : form.goal_type === "clean_bulk"
+                    ? 5
+                    : 0,
+          }
+        : undefined,
+    }));
     toast.success("Metas atualizadas!");
   };
 
@@ -100,7 +123,7 @@ function PerfilPage() {
               }
             />
           </Field>
-          <Field label="Limite gordura/dia (g)">
+          <Field label="Meta de gordura legada (g)">
             <Input
               type="number"
               value={form.fat_daily_limit_g}
@@ -119,6 +142,7 @@ function PerfilPage() {
                 <SelectItem value="clean_bulk">Clean Bulk</SelectItem>
                 <SelectItem value="cut">Cut</SelectItem>
                 <SelectItem value="maintain">Manutenção</SelectItem>
+                <SelectItem value="recomp">Recomposição</SelectItem>
               </SelectContent>
             </Select>
           </Field>
@@ -230,6 +254,7 @@ function PerfilPage() {
 
       <SoundCard />
 
+      <CloudAccount />
       <SyncCard />
 
       <BackupCard />
@@ -237,7 +262,7 @@ function PerfilPage() {
       <Card>
         <h3 className="font-semibold mb-2">Sobre</h3>
         <div className="text-xs text-muted-foreground space-y-1">
-          <div>Healthy Life Tracker · v1.1</div>
+          <div>Projeto Garou · v2.0</div>
           <div>
             Offline-first: tudo é salvo no aparelho (IndexedDB) na hora e sincroniza com a nuvem
             quando configurada.
@@ -270,7 +295,7 @@ function SyncCard() {
           ? `Erro: ${getLastSyncError() ?? "falha na última sincronização"}`
           : state === "offline"
             ? "Offline — sincroniza quando a conexão voltar"
-            : "Nuvem não configurada";
+            : "Entre na conta e vincule os dados locais";
   return (
     <Card className="mb-4 space-y-2">
       <h3 className="font-semibold flex items-center gap-2">
@@ -414,8 +439,9 @@ function BackupCard() {
       )}
       {enabled && (
         <div className="text-[11px] text-muted-foreground">
-          Automático a cada 7 dias · mantém as 10 cópias mais recentes. Requer o bucket
-          <code> backups</code> no Supabase Storage.
+          Automático a cada 7 dias · lista as 10 cópias mais recentes; não apaga as anteriores.
+          Requer o bucket
+          <code> garou-backups</code> no Supabase Storage.
         </div>
       )}
     </Card>

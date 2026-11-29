@@ -10,7 +10,7 @@ Repositório: [eccherfelps-web/meu-progresso-amigo](https://github.com/eccherfel
 
 O usuário confirmou que este é o seu site de treino e pediu: “faça todas as reformulações que voce recomendou” e “ok faça”. A resposta anterior informou expressamente que as reformulações ainda não haviam sido implementadas nem testadas.
 
-**Estado deste registro: planejamento recuperado; funcionalidades abaixo pendentes de implementação e validação.** A criação deste arquivo não modifica o comportamento do aplicativo nem os dados dos usuários.
+**Estado atualizado:** implementação local dos módulos concluída na branch Garou 2.0; testes e build documentados em [Ativação e validação](ATIVACAO-GAROU-2.0.md). Ativação da nuvem, teste entre aparelhos e publicação ainda dependem da migração administrativa. O texto abaixo preserva o escopo originalmente recuperado.
 
 A análise original do vídeo foi baseada em legendas, sem transcrição integral do áudio. Os parâmetros abaixo registram a proposta discutida; não são uma transcrição literal nem uma validação clínica do vídeo. Dados pessoais, fotos e medidas do usuário não são reproduzidos neste documento público.
 
@@ -143,13 +143,13 @@ Conferência adicional: o `README.md` da raiz contém código TypeScript de arma
 - [x] Confirmar o repositório correto.
 - [x] Conferir as duas calculadoras no GitHub.
 - [x] Criar branch independente e registrar o escopo.
-- [ ] Preparar e validar o ambiente de execução.
-- [ ] Implementar e testar nutrição unificada.
-- [ ] Implementar e testar dashboard atualizado.
-- [ ] Implementar e testar melhorias de treinos e calistenia.
-- [ ] Implementar e testar corrida.
-- [ ] Implementar e testar sono e recuperação.
-- [ ] Definir e implementar a integração de IA.
+- [x] Preparar e validar o ambiente de execução.
+- [x] Implementar e testar nutrição unificada.
+- [x] Implementar e testar dashboard atualizado.
+- [x] Implementar e testar melhorias de treinos e calistenia.
+- [x] Implementar e testar corrida.
+- [x] Implementar e testar sono e recuperação.
+- [x] Integrar relatório à IA via MCP e cópia de resumo (sem chamadas automáticas a modelo).
 - [ ] Validar persistência, sincronização e restauração.
 - [ ] Concluir revisão e integração à versão principal.
 

@@ -1,3 +1,6 @@
+import { NutritionSettings } from "@/components/hlt/NutritionSettings";
+import { DEFAULT_SCHEDULE, dayGroups } from "@/lib/hlt/defaults";
+import type { WeightLog, WeekSchedule } from "@/lib/hlt/types";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Card, PageHeader } from "@/components/hlt/Shell";
@@ -38,11 +41,16 @@ function emptyLog(date: string): FoodLog {
 }
 
 function NutricaoPage() {
-  const [profile] = useLocalStorage<Profile>(KEYS.profile, DEFAULT_PROFILE);
+  const [profile, setProfile, ready] = useLocalStorage<Profile>(KEYS.profile, DEFAULT_PROFILE);
   const [foods, setFoods] = useLocalStorage<FoodLog[]>(KEYS.foods, []);
   const [hydration, setHydration] = useLocalStorage<HydrationLog[]>(KEYS.hydration, []);
-  const today = todayISO();
-  const macros = dailyMacros(profile);
+  const [weights] = useLocalStorage<WeightLog[]>(KEYS.weights, []);
+  const [schedule] = useLocalStorage<WeekSchedule>(KEYS.schedule, DEFAULT_SCHEDULE);
+  const [today, setDay] = useState(todayISO());
+  const macros = dailyMacros(
+    profile,
+    dayGroups(schedule[new Date(today + "T12:00:00").getDay()]).length === 0,
+  );
   const todayLog = foods.find((f) => f.date === today) ?? emptyLog(today);
 
   const totals = useMemo(() => {
@@ -98,13 +106,30 @@ function NutricaoPage() {
 
   return (
     <div className="p-4 md:p-8 max-w-5xl mx-auto">
-      <PageHeader title="Nutrição" subtitle="Diário do dia • metas automáticas" />
+      <PageHeader title="Nutrição" subtitle="Seu plano • refeições • evolução" />
 
+      <label className="block text-sm mb-4">
+        Data do diário
+        <Input
+          type="date"
+          value={today}
+          max={todayISO()}
+          onChange={(e) => e.target.value && setDay(e.target.value)}
+        />
+      </label>
+      {ready && (
+        <NutritionSettings
+          key={JSON.stringify(profile)}
+          profile={profile}
+          onSave={(p) => setProfile((prev) => ({ ...prev, ...p }))}
+          weights={weights}
+        />
+      )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
         <MacroCard label="Calorias" value={totals.kcal} goal={macros.kcal} unit="kcal" />
         <MacroCard label="Proteína" value={totals.p} goal={macros.protein_g} unit="g" />
         <MacroCard label="Carbos" value={totals.c} goal={macros.carbs_g} unit="g" />
-        <MacroCard label="Gordura" value={totals.f} goal={macros.fat_g} unit="g" hardLimit />
+        <MacroCard label="Gordura" value={totals.f} goal={macros.fat_g} unit="g" />
       </div>
 
       <Card className="mb-6">
@@ -136,6 +161,28 @@ function NutricaoPage() {
         </div>
       </Card>
 
+      <Card className="mb-6">
+        <h2 className="font-semibold">Fibras e qualidade alimentar</h2>
+        <p className="text-sm mt-2">
+          Fibras informadas:{" "}
+          {Object.values(todayLog.meals)
+            .flat()
+            .reduce((sum, i) => sum + (i.fiber_g ?? 0), 0)
+            .toFixed(1)}{" "}
+          g{profile.nutrition?.fiber_goal_g != null ? ` / ${profile.nutrition.fiber_goal_g} g` : ""}
+          .{" "}
+          {
+            Object.values(todayLog.meals)
+              .flat()
+              .filter((i) => i.fiber_g === undefined).length
+          }{" "}
+          alimentos sem informação de fibras.
+        </p>
+        <p className="text-sm text-muted-foreground mt-2">
+          Inclua variedade de frutas, legumes e fontes de fibras. Os macros não medem todos os
+          micronutrientes.
+        </p>
+      </Card>
       <div className="space-y-4">
         {MEALS.map((m) => {
           const items = todayLog.meals[m.key];
@@ -198,26 +245,14 @@ function MacroCard({
   value,
   goal,
   unit,
-  hardLimit,
 }: {
   label: string;
   value: number;
   goal: number;
   unit: string;
-  hardLimit?: boolean;
 }) {
-  const pct = (value / goal) * 100;
-  const color = hardLimit
-    ? value >= 50
-      ? "bg-danger"
-      : value >= 40
-        ? "bg-warning"
-        : "bg-success"
-    : pct > 100
-      ? "bg-danger"
-      : pct > 85
-        ? "bg-warning"
-        : "bg-success";
+  const pct = goal > 0 ? (value / goal) * 100 : 0;
+  const color = pct > 100 ? "bg-warning" : "bg-success";
   return (
     <Card>
       <div className="label-up">{label}</div>
@@ -249,6 +284,7 @@ function AddFoodDialog({ onAdd }: { onAdd: (i: FoodItem) => void }) {
     protein_g: "",
     carbs_g: "",
     fat_g: "",
+    fiber_g: "",
   });
   const [online, setOnline] = useState<FoodDb[]>([]);
   const [searching, setSearching] = useState(false);
@@ -286,7 +322,11 @@ function AddFoodDialog({ onAdd }: { onAdd: (i: FoodItem) => void }) {
   };
 
   const pickDb = (f: (typeof FOOD_DB)[0]) => {
-    const g = parseFloat(grams) || 100;
+    const g = Number(grams);
+    if (!Number.isFinite(g) || g <= 0) {
+      toast.error("Informe uma porção maior que zero.");
+      return;
+    }
     const factor = g / 100;
     onAdd({
       name: f.name,
@@ -295,14 +335,27 @@ function AddFoodDialog({ onAdd }: { onAdd: (i: FoodItem) => void }) {
       protein_g: f.protein_g * factor,
       carbs_g: f.carbs_g * factor,
       fat_g: f.fat_g * factor,
+      ...(f.fiber_g !== undefined ? { fiber_g: f.fiber_g * factor } : {}),
     });
     setOpen(false);
     setSearch("");
   };
 
   const addCustom = () => {
-    const g = parseFloat(grams) || 100;
-    if (!custom.name) return;
+    const g = Number(grams);
+    if (!Number.isFinite(g) || g <= 0) {
+      toast.error("Informe uma porção maior que zero.");
+      return;
+    }
+    if (
+      !custom.name.trim() ||
+      [custom.kcal, custom.protein_g, custom.carbs_g, custom.fat_g, custom.fiber_g].some(
+        (v) => v !== "" && (!Number.isFinite(Number(v)) || Number(v) < 0),
+      )
+    ) {
+      toast.error("Preencha um nome e valores não negativos.");
+      return;
+    }
     onAdd({
       name: custom.name,
       grams: g,
@@ -310,9 +363,10 @@ function AddFoodDialog({ onAdd }: { onAdd: (i: FoodItem) => void }) {
       protein_g: parseFloat(custom.protein_g) || 0,
       carbs_g: parseFloat(custom.carbs_g) || 0,
       fat_g: parseFloat(custom.fat_g) || 0,
+      ...(custom.fiber_g !== "" ? { fiber_g: Number(custom.fiber_g) } : {}),
     });
     setOpen(false);
-    setCustom({ name: "", kcal: "", protein_g: "", carbs_g: "", fat_g: "" });
+    setCustom({ name: "", kcal: "", protein_g: "", carbs_g: "", fat_g: "", fiber_g: "" });
   };
 
   return (
@@ -442,6 +496,15 @@ function AddFoodDialog({ onAdd }: { onAdd: (i: FoodItem) => void }) {
                 onChange={(e) => setCustom({ ...custom, fat_g: e.target.value.replace(",", ".") })}
               />
             </div>
+            <label className="block text-sm mt-2">
+              Fibras da porção (g, opcional)
+              <Input
+                type="number"
+                min="0"
+                value={custom.fiber_g}
+                onChange={(e) => setCustom({ ...custom, fiber_g: e.target.value })}
+              />
+            </label>
             <Button onClick={addCustom} className="w-full mt-2" size="sm">
               Adicionar customizado
             </Button>
