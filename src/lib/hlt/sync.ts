@@ -69,6 +69,16 @@ export async function resolveConflict(key: string, choice: "local" | "remote") {
   await getDb()?.kv.delete("__conflict:" + key);
   await syncNow();
 }
+
+// PostgreSQL JSONB may return object keys in a different order from IndexedDB.
+function comparableJson(value: unknown): string | undefined {
+  return JSON.stringify(value, (_key, item: unknown) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+    const record = item as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(record).sort().map((key) => [key, record[key]]));
+  });
+}
+
 export async function syncNow() {
   if (typeof window === "undefined" || running) return;
   if (!remoteEnabled()) {
@@ -113,7 +123,7 @@ export async function syncNow() {
         other = remote.get(key),
         base = Number((await kvGetRow("__revision:" + key))?.value ?? 0);
       const same =
-        !!local && !!other && JSON.stringify(local.value) === JSON.stringify(other.value);
+        !!local && !!other && comparableJson(local.value) === comparableJson(other.value);
       if (same) {
         await getDb()?.kv.delete("__conflict:" + key);
         await kvMarkClean([local!]);
