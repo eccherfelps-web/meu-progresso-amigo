@@ -87,7 +87,7 @@ export async function checkAchievements(): Promise<(typeof ACHIEVEMENTS)[number]
       ...unlocked,
       ...fresh.map((f) => ({ code: f.code, date: now })),
     ];
-    writeStore<UnlockedAchievement[]>(KEYS.achievements, full, []);
+    await writeStore<UnlockedAchievement[]>(KEYS.achievements, full, []);
   }
   return fresh;
 }

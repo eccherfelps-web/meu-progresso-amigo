@@ -1,4 +1,4 @@
-export type GoalType = "clean_bulk" | "cut" | "maintain";
+export type GoalType = "clean_bulk" | "cut" | "maintain" | "recomp";
 export type ActivityLevel = "sedentary" | "light" | "moderate" | "active" | "very_active";
 
 export interface Profile {
@@ -12,6 +12,16 @@ export interface Profile {
   training_days_per_week: number;
   activity_level: ActivityLevel;
   theme?: "dark" | "light";
+  sex?: "male" | "female";
+  nutrition?: {
+    version: 2;
+    maintenance_kcal?: number;
+    adjustment_percent: number;
+    protein_per_kg: number;
+    fat_per_kg: number;
+    meals_per_day: number;
+    fiber_goal_g?: number;
+  };
   /** Alerta sonoro ao fim do descanso. */
   rest_sound_enabled?: boolean; // padrão: true
   rest_sound_type?: "beep" | "sino" | "digital";
@@ -61,6 +71,7 @@ export interface WorkoutSet {
   reps: number;
   /** Esforço percebido (1–10), opcional. 10 = falha total. */
   rpe?: number;
+  rir?: number;
 }
 
 export interface SessionExercise {
@@ -72,6 +83,7 @@ export interface SessionExercise {
   bodyweight?: boolean;
   /** Peso do corpo (kg) na data da sessão — usado no 1RM histórico. */
   bodyweight_kg?: number;
+  muscle?: string;
 }
 
 export interface WorkoutSession {
@@ -95,6 +107,7 @@ export interface FoodItem {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
+  fiber_g?: number;
 }
 
 export type MealKey = "breakfast" | "lunch" | "preworkout" | "dinner" | "snacks";
@@ -132,6 +145,7 @@ export interface FoodDb {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
+  fiber_g?: number;
 }
 
 /** Meta de mesociclo (4–8 semanas): mira em 1RM de um exercício OU peso corporal. */

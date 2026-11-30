@@ -154,6 +154,7 @@ function TreinoAtivoInner({ type, day }: { type: MuscleGroup; day?: number }) {
   // Também corrige a corrida: antes os logs nasciam dos exercícios padrão,
   // antes dos personalizados carregarem do banco.
   const [order, setOrder] = useState<string[]>([]);
+  const [rirInput, setRirInput] = useState("");
   const [logs, setLogs] = useState<Record<string, SessionExercise>>({});
   const [prs, setPrs] = useState<{ exercise: string; type: "weight" | "reps"; value: number }[]>(
     [],
@@ -423,7 +424,12 @@ function TreinoAtivoInner({ type, day }: { type: MuscleGroup; day?: number }) {
       toast.error("Informe as reps");
       return;
     }
-    const newSet: WorkoutSet = { weight_kg: w, reps: r };
+    const newSet: WorkoutSet = {
+      weight_kg: w,
+      reps: r,
+      ...(rirInput !== "" ? { rir: Number(rirInput) } : {}),
+    };
+    setRirInput("");
     const newLogs = {
       ...logs,
       [current.id]: { ...logs[current.id], sets: [...logs[current.id].sets, newSet] },
@@ -469,7 +475,7 @@ function TreinoAtivoInner({ type, day }: { type: MuscleGroup; day?: number }) {
       [current.id]: {
         ...logs[current.id],
         sets: logs[current.id].sets.map((x, i) =>
-          i === editSet.idx ? { weight_kg: w, reps: r } : x,
+          i === editSet.idx ? { ...x, weight_kg: w, reps: r } : x,
         ),
       },
     };
@@ -550,7 +556,11 @@ function TreinoAtivoInner({ type, day }: { type: MuscleGroup; day?: number }) {
       .filter((l) => l && l.sets.length > 0)
       .map((l) => {
         const ex = byId.get(l.exercise_id);
-        return ex?.bodyweight ? { ...l, bodyweight: true, bodyweight_kg: currentBodyweight } : l;
+        return {
+          ...l,
+          muscle: ex?.muscle ?? l.muscle,
+          ...(ex?.bodyweight ? { bodyweight: true, bodyweight_kg: currentBodyweight } : {}),
+        };
       });
     // não grava sessão vazia (nenhuma série registrada) — evita poluir o histórico
     if (doneExercises.length === 0) {
@@ -1002,6 +1012,20 @@ function TreinoAtivoInner({ type, day }: { type: MuscleGroup; day?: number }) {
           </div>
         </div>
 
+        <label className="block text-sm mb-3">
+          Repetições em reserva (RIR, opcional)
+          <Input
+            type="number"
+            min="0"
+            max="10"
+            value={rirInput}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === "" || (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 10))
+                setRirInput(v);
+            }}
+          />
+        </label>
         {/* séries concluídas como chips compactos (toque para editar) */}
         {currentLog.sets.length > 0 && (
           <div className="flex flex-wrap gap-1.5">

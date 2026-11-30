@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 // Projeto Supabase do Felps (healthy-life). A chave "anon" é pública por
 // design (vai ao navegador em qualquer app web); o acesso por usuário será
-// travado com Auth + RLS na Fase 2. Variáveis de ambiente, se definidas,
+// protegido por Auth + RLS na tabela garou_kv (v2). Variáveis de ambiente, se definidas,
 // têm prioridade sobre estes valores.
 const DEFAULT_URL = "https://wmqnlgpqoqvznsnxcrhe.supabase.co";
 const DEFAULT_ANON_KEY =
@@ -12,6 +12,7 @@ let client: SupabaseClient | null | undefined;
 
 export function getSupabase(): SupabaseClient | null {
   if (client !== undefined) return client;
+  if (!import.meta.env) return null;
   const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || DEFAULT_URL;
   const key =
     ((import.meta.env.VITE_SUPABASE_ANON_KEY ?? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) as
@@ -24,17 +25,17 @@ export function remoteEnabled(): boolean {
   return getSupabase() !== null;
 }
 
-// Namespace fixo do usuário: todos os aparelhos do Felps leem/escrevem o
-// mesmo conjunto de chaves → sincronização real entre celular e PC.
-// (Na Fase 2, com contas, isto vira o user_id do Supabase Auth.)
-const USER_NAMESPACE = "felps-principal";
-
+// The old shared namespace is never used by Garou 2.0 for writes.
 export function deviceId(): string {
-  if (typeof window === "undefined") return "ssr";
-  let id = window.localStorage.getItem("hlt_device_id");
-  if (!id || id !== USER_NAMESPACE) {
-    id = USER_NAMESPACE;
-    window.localStorage.setItem("hlt_device_id", id);
-  }
-  return id;
+  return "legacy-disabled";
+}
+export async function cloudUser() {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const {
+    data: { user },
+    error,
+  } = await sb.auth.getUser();
+  if (error) return null;
+  return user;
 }

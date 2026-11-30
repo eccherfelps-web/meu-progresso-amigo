@@ -1,3 +1,4 @@
+import { GarouOverview } from "./evolucao";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { Card, PageHeader } from "@/components/hlt/Shell";
@@ -25,7 +26,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import { Dumbbell, TrendingUp, Flame, Trophy, Plus, Activity, CalendarCheck } from "lucide-react";
 
 export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "Início — Healthy Life Tracker" }] }),
+  head: () => ({ meta: [{ title: "Início — Garou 2.0" }] }),
   component: Dashboard,
 });
 
@@ -97,7 +98,8 @@ function Dashboard() {
 
   return (
     <div className="p-4 md:p-8 max-w-6xl mx-auto">
-      <PageHeader title={`Olá, ${profile.name}`} subtitle={motivational} />
+      <PageHeader title={`Garou 2.0 · ${profile.name}`} subtitle="Performance • Estética • Saúde" />
+      <GarouOverview />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
         <Card>
@@ -209,7 +211,7 @@ function Dashboard() {
           <div className="flex items-center justify-between mb-3">
             <h3 className="font-semibold">Macros do dia</h3>
             <Link to="/nutricao" className="text-xs text-primary">
-              Detalhes →
+              Detalhes
             </Link>
           </div>
           <div className="grid grid-cols-2 gap-4 items-center">
@@ -249,11 +251,8 @@ function Dashboard() {
                 label="Gordura"
                 value={consumed.f}
                 goal={macros.fat_g}
-                color={
-                  consumed.f >= 50 ? "bg-danger" : consumed.f >= 40 ? "bg-warning" : "bg-success"
-                }
+                color={consumed.f > macros.fat_g ? "bg-warning" : "bg-success"}
                 suffix="g"
-                hardLimit
               />
             </div>
           </div>
@@ -300,7 +299,7 @@ function MacroRow({
   suffix: string;
   hardLimit?: boolean;
 }) {
-  const pct = Math.min(100, (value / goal) * 100);
+  const pct = goal > 0 ? Math.min(100, (value / goal) * 100) : 0;
   return (
     <div>
       <div className="flex justify-between text-xs mb-1">

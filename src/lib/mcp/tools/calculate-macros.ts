@@ -1,62 +1,73 @@
 import { defineTool } from "@lovable.dev/mcp-js";
 import { z } from "zod";
+import { calculateNutrition, validateNutrition } from "../../hlt/nutrition";
+import type { Profile } from "../../hlt/types";
 
-// Calcula meta calórica e macros usando a mesma fórmula do app (Mifflin-St Jeor).
 export default defineTool({
   name: "calculate_macros",
-  title: "Calcular macros",
+  title: "Calcular macros — Garou 2.0",
   description:
-    "Calcula gasto energético (TDEE), meta calórica e distribuição de macros (proteína, carboidrato, gordura) a partir de peso, altura, idade, sexo, nível de atividade e objetivo.",
+    "Mesmo motor da interface. Modo garou usa manutenção ajustável e percentuais; legacy preserva as metas de perfis antigos. Não lê nem altera registros pessoais.",
   inputSchema: {
-    weightKg: z.number().positive().describe("Peso em kg"),
-    heightCm: z.number().positive().describe("Altura em cm"),
-    age: z.number().int().positive().describe("Idade em anos"),
-    sex: z.enum(["male", "female"]).describe("Sexo biológico"),
-    activityLevel: z
-      .enum(["sedentary", "light", "moderate", "active", "very_active"])
-      .describe("Nível de atividade física"),
-    goal: z
-      .enum(["cut", "maintain", "bulk"])
-      .describe("Objetivo: cutting (déficit), manutenção ou bulk (superávit)"),
+    weightKg: z.number().positive(),
+    heightCm: z.number().positive(),
+    age: z.number().int().positive(),
+    sex: z.enum(["male", "female"]),
+    activityLevel: z.enum(["sedentary", "light", "moderate", "active", "very_active"]),
+    goal: z.enum(["cut", "maintain", "bulk", "recomp"]),
+    mode: z.enum(["garou", "legacy"]).default("garou"),
+    maintenanceKcal: z.number().positive().optional(),
+    adjustmentPercent: z.number().min(-20).max(20).optional(),
+    proteinPerKg: z.number().min(0.5).max(3).default(2),
+    fatPerKg: z.number().min(0.3).max(2).default(1),
+    legacyFatG: z.number().nonnegative().default(50),
+    restDay: z.boolean().default(false),
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-  handler: ({ weightKg, heightCm, age, sex, activityLevel, goal }) => {
-    const bmr =
-      sex === "male"
-        ? 10 * weightKg + 6.25 * heightCm - 5 * age + 5
-        : 10 * weightKg + 6.25 * heightCm - 5 * age - 161;
-    const activityFactor = {
-      sedentary: 1.2,
-      light: 1.375,
-      moderate: 1.55,
-      active: 1.725,
-      very_active: 1.9,
-    }[activityLevel];
-    const tdee = bmr * activityFactor;
-    const goalDelta = { cut: -500, maintain: 0, bulk: 300 }[goal];
-    const targetKcal = Math.round(tdee + goalDelta);
-
-    const proteinG = Math.round(weightKg * 2);
-    const fatG = Math.min(50, Math.round((targetKcal * 0.25) / 9));
-    const carbsG = Math.max(
-      0,
-      Math.round((targetKcal - proteinG * 4 - fatG * 9) / 4),
-    );
-
+  handler: (v) => {
+    const p: Profile = {
+      name: "",
+      age: v.age,
+      height_cm: v.heightCm,
+      weight_current_kg: v.weightKg,
+      weight_goal_kg: v.weightKg,
+      sex: v.sex,
+      activity_level: v.activityLevel,
+      training_days_per_week: 0,
+      fat_daily_limit_g: v.legacyFatG,
+      goal_type: v.goal === "bulk" ? "clean_bulk" : v.goal,
+      ...(v.mode === "garou"
+        ? {
+            nutrition: {
+              version: 2 as const,
+              maintenance_kcal: v.maintenanceKcal,
+              adjustment_percent:
+                v.adjustmentPercent ?? (v.goal === "cut" ? -5 : v.goal === "bulk" ? 5 : 0),
+              protein_per_kg: v.proteinPerKg,
+              fat_per_kg: v.fatPerKg,
+              meals_per_day: 4,
+            },
+          }
+        : {}),
+    };
+    const error = validateNutrition(p);
+    if (error) throw new Error(error);
+    const m = calculateNutrition(p, v.restDay);
     return {
       content: [
         {
           type: "text",
-          text: `Meta: ${targetKcal} kcal | Proteína: ${proteinG}g | Carbo: ${carbsG}g | Gordura: ${fatG}g (limite duro 50g)`,
+          text: `Meta: ${m.kcal} kcal | Proteína: ${m.protein_g}g | Carbo: ${m.carbs_g}g | Gordura: ${m.fat_g}g`,
         },
       ],
       structuredContent: {
-        bmr: Math.round(bmr),
-        tdee: Math.round(tdee),
-        targetKcal,
-        proteinG,
-        carbsG,
-        fatG,
+        bmr: Math.round(m.basal),
+        tdee: m.estimated,
+        maintenanceKcal: m.maintenance,
+        targetKcal: m.kcal,
+        proteinG: m.protein_g,
+        carbsG: m.carbs_g,
+        fatG: m.fat_g,
       },
     };
   },

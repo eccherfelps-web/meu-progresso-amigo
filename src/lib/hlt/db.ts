@@ -44,6 +44,15 @@ const LEGACY_KEYS = [
   "hlt_hydration_logs",
   "hlt_assessment",
   "hlt_body_measures",
+  "hlt_achievements",
+  "hlt_week_schedule",
+  "hlt_meso_goals",
+  "hlt_workout_plans",
+  "hlt_active_workout",
+  "hlt_backup_meta",
+  "hlt_runs",
+  "hlt_sleep",
+  "hlt_activity_plan",
 ];
 let migration: Promise<void> | null = null;
 export function ensureMigrated(): Promise<void> {
@@ -51,22 +60,39 @@ export function ensureMigrated(): Promise<void> {
   if (!db) return Promise.resolve();
   if (!migration) {
     migration = (async () => {
-      const done = await db.kv.get("__migrated");
+      const done = await db.kv.get("__migrated_v2");
       if (done) return;
       const now = new Date().toISOString();
       for (const k of LEGACY_KEYS) {
+        const raw = window.localStorage.getItem(k);
+        if (raw == null || (await db.kv.get(k))) continue;
+        let value: unknown;
         try {
-          const raw = window.localStorage.getItem(k);
-          if (raw != null) {
-            await db.kv.put({ key: k, value: JSON.parse(raw), updated_at: now, dirty: 1 });
-          }
+          value = JSON.parse(raw);
         } catch {
-          /* valor corrompido: ignora */
+          continue;
         }
+        await db.kv.put({ key: k, value, updated_at: now, dirty: 1 });
       }
-      await db.kv.put({ key: "__migrated", value: true, updated_at: now, dirty: 0 });
+      await db.transaction("rw", db.kv, db.photos, async () => {
+        const rows = (await db.kv.toArray()).filter((r) => !r.key.startsWith("__"));
+        await db.kv.put({
+          key: "__snapshot:garou-upgrade",
+          value: {
+            reason: "Antes de ativar Garou 2.0",
+            data: Object.fromEntries(rows.map((r) => [r.key, r.value])),
+            photos: await db.photos.toArray(),
+          },
+          updated_at: now,
+          dirty: 0,
+        });
+      });
+      await db.kv.put({ key: "__migrated_v2", value: true, updated_at: now, dirty: 0 });
       // os dados antigos permanecem no localStorage como cópia de segurança
-    })();
+    })().catch((error) => {
+      migration = null;
+      throw error;
+    });
   }
   return migration;
 }
@@ -98,13 +124,18 @@ export async function kvDirtyRows(): Promise<KvRow[]> {
   await ensureMigrated();
   return (await db.kv.where("dirty").equals(1).toArray()).filter((r) => !r.key.startsWith("__"));
 }
-export async function kvMarkClean(keys: string[]) {
+export async function kvMarkClean(sent: KvRow[]) {
   const db = getDb();
   if (!db) return;
   await db.transaction("rw", db.kv, async () => {
-    for (const k of keys) {
-      const row = await db.kv.get(k);
-      if (row) await db.kv.put({ ...row, dirty: 0 });
+    for (const snapshot of sent) {
+      const row = await db.kv.get(snapshot.key);
+      if (
+        row &&
+        row.updated_at === snapshot.updated_at &&
+        JSON.stringify(row.value) === JSON.stringify(snapshot.value)
+      )
+        await db.kv.put({ ...row, dirty: 0 });
     }
   });
 }
@@ -125,10 +156,31 @@ export async function kvReset() {
   for (const k of LEGACY_KEYS) window.localStorage.removeItem(k);
   // impede que a migração reimporte dados antigos
   await db.kv.put({
-    key: "__migrated",
+    key: "__migrated_v2",
     value: true,
     updated_at: new Date().toISOString(),
     dirty: 0,
   });
   migration = Promise.resolve();
+}
+
+export async function preserveSnapshot(reason: string) {
+  const db = getDb();
+  if (!db) throw new Error("Armazenamento indisponível");
+  await ensureMigrated();
+  const id = `__snapshot:${Date.now()}:${crypto.randomUUID()}`;
+  await db.transaction("rw", db.kv, db.photos, async () => {
+    const rows = (await db.kv.toArray()).filter((r) => !r.key.startsWith("__"));
+    await db.kv.put({
+      key: id,
+      value: {
+        reason,
+        data: Object.fromEntries(rows.map((r) => [r.key, r.value])),
+        photos: await db.photos.toArray(),
+      },
+      updated_at: new Date().toISOString(),
+      dirty: 0,
+    });
+  });
+  return id;
 }
