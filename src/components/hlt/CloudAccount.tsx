@@ -14,6 +14,7 @@ import { downloadRecoverySnapshot } from "@/lib/hlt/storage";
 import { toast } from "sonner";
 export function CloudAccount() {
   const [email, setEmail] = useState(""),
+    [password, setPassword] = useState(""),
     [account, setAccount] = useState<string | null>(null),
     [pending, setPending] = useState<Conflict[]>([]),
     [busy, setBusy] = useState(false);
@@ -76,21 +77,36 @@ export function CloudAccount() {
             void action(async () => {
               const sb = getSupabase();
               if (!sb) throw new Error("Nuvem indisponível.");
-              const r = await sb.auth.signInWithOtp({
-                email,
-                options: { emailRedirectTo: window.location.origin + "/perfil" },
-              });
-              if (r.error) throw r.error;
-              toast.success("Verifique seu email para entrar.");
+              const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+              if (error) throw error;
+              setPassword("");
             });
           }}
         >
           <label className="flex-1 text-sm">
-            Email
-            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            E-mail
+            <Input
+              name="email"
+              type="email"
+              autoComplete="username"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <label className="flex-1 text-sm">
+            Senha
+            <Input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </label>
           <Button className="self-end" type="submit" disabled={busy}>
-            Receber link de acesso
+            Entrar
           </Button>
         </form>
       )}
