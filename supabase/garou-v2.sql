@@ -16,11 +16,15 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare uid uuid := auth.uid(); actual bigint; result_revision bigint;
 begin
  if uid is null or uid <> p_user_id then raise exception 'Account changed or authentication required'; end if;
- if p_key not like 'hlt\_%' escape '\' or length(p_key)>100 or p_value is null or p_expected_revision<0 then raise exception 'Invalid input'; end if;
+ if p_key is null or p_key not like 'hlt\_%' escape '\' or length(p_key)>100
+    or p_expected_revision is null or p_expected_revision<0
+    or (p_value is null and p_key <> 'hlt_active_workout') then
+   raise exception 'Invalid input';
+ end if;
  perform pg_advisory_xact_lock(hashtextextended(uid::text || ':' || p_key,0));
  select revision into actual from public.garou_kv where user_id=uid and key=p_key;
  if coalesce(actual,0) <> p_expected_revision then return jsonb_build_object('ok',false,'revision',coalesce(actual,0)); end if;
- insert into public.garou_kv(user_id,key,value,revision) values(uid,p_key,p_value,1)
+ insert into public.garou_kv(user_id,key,value,revision) values(uid,p_key,coalesce(p_value,'null'::jsonb),1)
  on conflict(user_id,key) do update set value=excluded.value, revision=garou_kv.revision+1, updated_at=now()
  returning revision into result_revision;
  return jsonb_build_object('ok',true,'revision',result_revision);
